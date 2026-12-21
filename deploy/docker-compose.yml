@@ -1,0 +1,34 @@
+# The whole simulated hospital on your laptop (needs Docker Desktop):
+#   RetinaFlow  http://localhost:8000
+#   HAPI FHIR   http://localhost:8080   (stands in for the hospital record system)
+#   Orthanc     http://localhost:8042   (stands in for the PACS; RetinaFlow polls it for new photos)
+#
+#   docker compose -f deploy/docker-compose.yml up --build
+#   python simulation/load_synthea.py --generate 50         # optional: Synthea patients as FHIR orders
+#   python simulation/camera_simulator.py --to orthanc      # camera sends DICOM into Orthanc
+services:
+  retinaflow:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    environment:
+      PORT: "8000"
+      FHIR_BASE_URL: http://hapi:8080/fhir
+      ORTHANC_URL: http://orthanc:8042
+    ports: ["8000:8000"]
+    volumes:
+      - ../backend/model:/app/backend/model:ro     # put retinaflow.onnx + model_card.json here
+    depends_on: [hapi, orthanc]
+
+  hapi:
+    image: hapiproject/hapi:latest
+    ports: ["8080:8080"]
+
+  orthanc:
+    image: orthancteam/orthanc:latest
+    environment:
+      ORTHANC__NAME: "Simulated hospital PACS"
+      ORTHANC__AUTHENTICATION_ENABLED: "false"
+      ORTHANC__REMOTE_ACCESS_ALLOWED: "true"
+      ORTHANC__DICOM_WEB__ENABLE: "true"
+    ports: ["8042:8042", "4242:4242"]

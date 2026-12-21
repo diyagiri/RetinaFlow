@@ -1,0 +1,15 @@
+# Training and evaluation (Colab already has torch/torchvision; pip skips them there)
+torch>=2.3
+torchvision>=0.18
+timm>=1.0
+pandas>=2.0
+numpy>=1.26
+pillow>=10.0
+scikit-learn>=1.4
+pyyaml>=6.0
+huggingface_hub>=0.23
+onnx>=1.16
+onnxruntime>=1.18
+# only for rebuilding the dataset from raw files (scripts/)
+opencv-python-headless>=4.9
+openpyxl>=3.1

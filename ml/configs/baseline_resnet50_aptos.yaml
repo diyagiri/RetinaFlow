@@ -1,0 +1,9 @@
+# The original project, reproduced for the comparison table: ResNet50, APTOS only.
+data_root: /content/data/processed_512
+backbone: resnet50
+train_datasets: [aptos2019]
+image_size: 384
+batch_size: 24
+epochs: 15
+ben_graham: true
+out_dir: /content/drive/MyDrive/retinaflow/runs/resnet50_aptos
