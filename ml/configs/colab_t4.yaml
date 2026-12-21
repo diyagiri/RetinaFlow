@@ -1,0 +1,10 @@
+# Main path: free Colab T4 GPU (16 GB). About 25-35 min per epoch at 384 px on ~13k training images.
+data_root: /content/data/processed_512
+backbone: efficientnet_b3
+image_size: 384
+batch_size: 24
+epochs: 15
+lr: 3.0e-4
+num_workers: 2
+amp: true
+out_dir: /content/drive/MyDrive/retinaflow/runs/effb3_384

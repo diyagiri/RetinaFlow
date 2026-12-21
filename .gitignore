@@ -4,10 +4,10 @@ data/
 *.pth
 *.pt
 *.onnx
-!backend/model/.gitkeep
 runs/
 outputs/
 backend/model/*
+!backend/model/.gitkeep
 backend/storage/
 backend/*.db
 *.db
@@ -26,6 +26,7 @@ venv/
 # node
 node_modules/
 frontend/dist/
+*.tsbuildinfo
 
 # editors and OS
 .vscode/*

@@ -1,0 +1,12 @@
+# Stretch: RETFound foundation model (ViT-Large, 300M parameters). Needs Hugging Face access to the
+# gated weights. Fits a T4 at 224 px with batch 8 x 4 accumulation steps; about 3x slower than EfficientNet.
+data_root: /content/data/processed_512
+backbone: retfound
+image_size: 224
+batch_size: 8
+grad_accum_steps: 4
+lr: 1.0e-4
+backbone_lr_mult: 0.05
+freeze_backbone_epochs: 1
+epochs: 10
+out_dir: /content/drive/MyDrive/retinaflow/runs/retfound_224

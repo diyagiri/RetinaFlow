@@ -1,0 +1,11 @@
+# Runs on any laptop CPU in a few minutes. Only checks the code works; the model will not be useful.
+data_root: data/processed_512
+backbone: efficientnet_b0
+pretrained: false
+image_size: 128
+batch_size: 8
+epochs: 1
+max_images: 64
+num_workers: 0
+amp: false
+out_dir: runs/smoke

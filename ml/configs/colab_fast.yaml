@@ -1,0 +1,8 @@
+# Quick first run on Colab (about 1 hour total): smaller model and images. Good for checking everything works.
+data_root: /content/data/processed_512
+backbone: efficientnet_b0
+image_size: 320
+batch_size: 32
+epochs: 6
+num_workers: 2
+out_dir: /content/drive/MyDrive/retinaflow/runs/effb0_320
