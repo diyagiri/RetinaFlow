@@ -1,0 +1,37 @@
+# data and model artefacts never go in git
+data/
+*.zip
+*.pth
+*.pt
+*.onnx
+!backend/model/.gitkeep
+runs/
+outputs/
+backend/model/*
+backend/storage/
+backend/*.db
+*.db
+simulation/output/
+synthea/
+
+# python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.ipynb_checkpoints/
+.pytest_cache/
+*.egg-info/
+
+# node
+node_modules/
+frontend/dist/
+
+# editors and OS
+.vscode/*
+!.vscode/extensions.json
+!.vscode/launch.json
+.DS_Store
+Thumbs.db
+.env
+simulation/demo_images/
