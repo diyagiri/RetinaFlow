@@ -18,6 +18,7 @@ class Config:
     # data
     data_root: str = "data/processed_512"          # folder holding manifest.csv and <dataset>/<image>.jpg
     manifest: str = ""                              # defaults to <data_root>/manifest.csv
+    split_file: str = "splits/balanced_v2.csv"      # role overrides (scripts/resplit.py); "" = official splits
     train_datasets: list[str] = field(default_factory=lambda: ["aptos2019", "ddr", "deepdrid", "idrid"])
     image_size: int = 384
     ben_graham: bool = False                        # local-mean colour normalisation (Ben Graham, Kaggle 2015)
@@ -38,6 +39,7 @@ class Config:
     grad_accum_steps: int = 1                       # effective batch = batch_size * grad_accum_steps
     lr: float = 3e-4
     backbone_lr_mult: float = 0.1                   # backbone learns slower than the new heads
+    cutpoint_lr_mult: float = 20.0                  # grade cut-points need to travel much further than weights
     weight_decay: float = 1e-4
     warmup_epochs: int = 1
     amp: bool = True                                # mixed precision on CUDA (halves memory)

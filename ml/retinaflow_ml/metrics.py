@@ -3,6 +3,7 @@ calibration error, and bootstrap confidence intervals."""
 from __future__ import annotations
 
 import numpy as np
+from scipy.stats import beta
 from sklearn.metrics import cohen_kappa_score, f1_score, roc_auc_score, confusion_matrix
 
 
@@ -42,6 +43,32 @@ def threshold_for_specificity(y_true, score, target: float) -> float:
         return 0.5
     k = int(np.ceil(target * len(neg))) - 1
     return float(np.nextafter(neg[min(max(k, 0), len(neg) - 1)], np.inf))
+
+
+def upper_bound(misses: int, n: int, confidence: float = 0.95) -> float:
+    """One-sided Clopper-Pearson upper limit: the true rate is below this with the given confidence."""
+    return 1.0 if misses >= n else float(beta.ppf(confidence, misses + 1, n - misses))
+
+
+def confident_normal_cutoff(y_true, score, source, max_missed: float = 0.02) -> float:
+    """Highest cutoff where photos scoring below it are safe to batch-sign as normal (validation data only).
+
+    Safe means that referable cases make up at most `max_missed` of them: overall even at the pessimistic
+    end of the 95% interval, and also within every photo source, so an easy source full of healthy eyes
+    cannot hide misses in a harder one. Returns 0 (batch-sign nothing) when no cutoff qualifies."""
+    y, p, src = np.asarray(y_true).astype(bool), np.asarray(score), np.asarray(source)
+    order = np.argsort(p)
+    n = np.arange(1, len(p) + 1)
+    missed = np.cumsum(y[order])
+    ok = np.array([upper_bound(k, i) <= max_missed for k, i in zip(missed, n)])
+    for s in np.unique(src):
+        mine = src[order] == s
+        n_s, missed_s = np.cumsum(mine), np.cumsum(mine & y[order])
+        ok &= missed_s <= np.maximum(max_missed * n_s, 1)  # one miss in a small group proves nothing
+    if not ok.any():
+        return 0.0
+    last = int(np.flatnonzero(ok)[-1])
+    return float(p[order][last + 1]) if last + 1 < len(p) else 1.0
 
 
 def expected_calibration_error(y_true, prob, n_bins: int = 15) -> float:

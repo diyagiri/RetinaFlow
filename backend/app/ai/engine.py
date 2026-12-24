@@ -61,12 +61,18 @@ def colormap(x: np.ndarray) -> np.ndarray:
 
 
 def overlay(img: Image.Image, heat: np.ndarray, out_path: Path) -> Path:
+    """Outline the areas that drove the result and tint them only lightly, so the finding stays visible."""
     base = img.convert("RGB").resize((512, 512))
-    heat_img = Image.fromarray((np.clip(heat, 0, 1) * 255).astype(np.uint8)).resize((512, 512), Image.BILINEAR)
+    heat_img = Image.fromarray((np.clip(heat, 0, 1) * 255).astype(np.uint8)).resize((512, 512), Image.BICUBIC)
     h = np.asarray(heat_img, dtype=np.float32) / 255
     rgb = np.asarray(base, dtype=np.float32)
-    alpha = (np.clip((h - 0.15) / 0.6, 0, 1) * 0.65)[..., None]
+    h = np.where(rgb.max(axis=2) > 12, h, 0)  # nothing to explain in the black surround
+    alpha = (np.clip((h - 0.15) / 0.6, 0, 1) * 0.22)[..., None]
     out = rgb * (1 - alpha) + colormap(h) * alpha
+    if h.max() > 0.15:
+        hot = Image.fromarray(((h >= 0.5 * h.max()) * 255).astype(np.uint8))
+        edge = (np.asarray(hot) > 0) & (np.asarray(hot.filter(ImageFilter.MinFilter(5))) == 0)
+        out[edge] = (255, 235, 90)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     Image.fromarray(out.astype(np.uint8)).save(out_path, quality=90)
     return out_path
@@ -109,7 +115,8 @@ class BaseEngine:
         label = qr.label
         if qr.gradable and not gradable:
             label = "Retake: low quality (AI)"
-        grade = int(np.argmax(grade_probs))
+        # the grade the evaluation reports: how many "worse than grade k" probabilities pass 50%
+        grade = int(np.sum(1 - np.cumsum(grade_probs)[:-1] > 0.5))
         dme_risk = int(np.argmax(dme_probs))
         lo, hi = self.thresholds["uncertain_band"]
         result = {
@@ -170,7 +177,7 @@ class OnnxEngine(BaseEngine):
         ref_l = float(np.mean([o[1][0] for o in outs]))
         qual_l = float(np.mean([o[2][0] for o in outs]))
         dme_l = np.mean([o[3][0] for o in outs], axis=0)
-        feats = outs[0][4][0]  # (C, h, w), un-flipped pass
+        feats = (outs[0][4][0] + outs[1][4][0][..., ::-1]) / 2  # (C, h, w), flipped pass turned back
         p_gt = np.minimum.accumulate(sigmoid(grade_l))
         grade_probs = np.clip(np.concatenate([[1.0], p_gt]) - np.concatenate([p_gt, [0.0]]), 0, 1)
         p_ref = float(sigmoid(ref_l / self.card.get("temperature", 1.0)))

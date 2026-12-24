@@ -87,9 +87,15 @@ def val_metrics(df: pd.DataFrame, raw: dict[str, np.ndarray]) -> dict[str, float
 
 
 def build_optimizer(model: RetinaModel, cfg: Config) -> torch.optim.Optimizer:
+    # The four grade cut-points all start at 0 and must spread several units apart, but Adam moves a weight by
+    # at most about `lr` per step. At the normal rate they never get there, and the model can hardly ever
+    # answer "mild" or "severe". They get their own, faster rate.
+    cuts = model.grade.bias
+    heads = [p for p in model.head_parameters() if p is not cuts]
     return torch.optim.AdamW([
         {"params": list(model.backbone_parameters()), "lr": cfg.lr * cfg.backbone_lr_mult},
-        {"params": list(model.head_parameters()), "lr": cfg.lr},
+        {"params": heads, "lr": cfg.lr},
+        {"params": [cuts], "lr": cfg.lr * cfg.cutpoint_lr_mult, "weight_decay": 0.0},
     ], weight_decay=cfg.weight_decay)
 
 
@@ -112,7 +118,7 @@ def train(cfg: Config) -> Path:
     (out_dir / "config.yaml").write_text(yaml.safe_dump(cfg.to_dict(), sort_keys=False))
     print(f"device: {device}" + (f" ({torch.cuda.get_device_name(0)})" if device.type == "cuda" else ""))
 
-    m = load_manifest(cfg.manifest_path)
+    m = load_manifest(cfg.manifest_path, cfg.split_file)
     train_df = select(m, ["train"], cfg.train_datasets, cfg.max_images, cfg.seed)
     val_df = select(m, ["val"], cfg.train_datasets, cfg.max_images, cfg.seed)
     print(f"train {len(train_df)} images, val {len(val_df)} images")
@@ -128,6 +134,9 @@ def train(cfg: Config) -> Path:
     model = RetinaModel(cfg)
     if cfg.init_from:
         state = torch.load(cfg.init_from, map_location="cpu", weights_only=False)
+        if state["config"].get("split_file", "") != cfg.split_file:
+            raise SystemExit(f"{cfg.init_from} was trained on a different train/test split, so it has already seen "
+                             "some of the current test photos. Start from scratch (RESUME = False).")
         model.load_state_dict(state["model"])
         print(f"initialised from {cfg.init_from} (epoch {state.get('epoch')}, val {state.get('val')})")
     model = model.to(device)

@@ -22,7 +22,17 @@ IMAGENET_STD = (0.229, 0.224, 0.225)
 TARGETS = ("grade", "referable", "quality", "dme")
 
 
-def load_manifest(path: Path) -> pd.DataFrame:
+def photo_source(m: pd.DataFrame) -> pd.Series:
+    """Where a photo came from. DDR mixes two sources (007-... and date-named files) with very
+    different amounts of disease, so they are scored separately; other datasets are one source each."""
+    ids = m.image_id.astype(str)
+    ddr = pd.Series(np.where(ids.str.startswith("007-"), "ddr/007", "ddr/dated"), index=m.index)
+    return ddr.where(m.dataset == "ddr", m.dataset)
+
+
+def load_manifest(path: Path, split_file: str | Path = "") -> pd.DataFrame:
+    """Read the manifest. split_file (relative paths start at ml/) overrides the role of the listed
+    files; see scripts/resplit.py for why the official DDR split is not used."""
     m = pd.read_csv(path)
     # Early builds saved IDRiD test images under the same file names as IDRiD train images
     # (both are IDRiD_001.jpg ...), so those test rows point at the wrong picture. Drop any row
@@ -33,8 +43,19 @@ def load_manifest(path: Path) -> pd.DataFrame:
         print(f"warning: dropping {int(shared.sum())} rows that share an image file "
               f"({m[shared].dataset.unique().tolist()}); run scripts/fix_idrid_test.py to restore them")
         m = m[~shared]
+    if split_file:
+        split_path = Path(split_file)
+        if not split_path.is_absolute():
+            split_path = Path(__file__).resolve().parent.parent / split_path
+        new_role = pd.read_csv(split_path).set_index("file").role
+        unknown = ~new_role.index.isin(m.processed_path)
+        if unknown.any():
+            raise ValueError(f"{int(unknown.sum())} files in {split_path.name} are not in {path}; "
+                             "use the manifest.csv that includes the IDRiD test fix")
+        m = m.assign(role=m.processed_path.map(new_role).fillna(m.role))
     out = pd.DataFrame({
         "dataset": m.dataset,
+        "source": photo_source(m),
         "image_id": m.image_id.astype(str),
         "role": m.role,
         "file": m.processed_path,
