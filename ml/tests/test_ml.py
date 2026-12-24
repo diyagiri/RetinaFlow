@@ -3,6 +3,7 @@ import sys
 from pathlib import Path
 
 import numpy as np
+import pandas as pd
 import pytest
 
 torch = pytest.importorskip("torch")
@@ -10,8 +11,12 @@ pytest.importorskip("timm")
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from retinaflow_ml.config import load_config  # noqa: E402
-from retinaflow_ml.metrics import threshold_for_sensitivity, threshold_for_specificity, sens_spec  # noqa: E402
+from retinaflow_ml.data import load_manifest  # noqa: E402
+from retinaflow_ml.evaluate import uncertainty_band  # noqa: E402
+from retinaflow_ml.metrics import (confident_normal_cutoff, sens_spec, threshold_for_sensitivity,  # noqa: E402
+                                  threshold_for_specificity)
 from retinaflow_ml.model import RetinaModel, coral_to_grade, coral_to_probs, multitask_loss  # noqa: E402
+from retinaflow_ml.train import build_optimizer  # noqa: E402
 
 CFG = Path(__file__).resolve().parent.parent / "configs"
 
@@ -51,3 +56,56 @@ def test_operating_points():
     assert se >= 0.95
     _, sp = sens_spec(y, score, threshold_for_specificity(y, score, 0.95))
     assert sp >= 0.95
+
+
+def test_confident_normal_cutoff_protects_every_source():
+    rng = np.random.default_rng(0)
+    # easy source: all healthy, very low scores. hard source: 1 in 5 low scores is a missed patient.
+    y = np.r_[np.zeros(2000), rng.random(500) < 0.2, np.ones(500)]
+    p = np.r_[rng.uniform(0, 0.1, 2000), rng.uniform(0.02, 0.1, 500), rng.uniform(0.5, 1, 500)]
+    src = np.r_[["easy"] * 2000, ["hard"] * 1000]
+    lo = confident_normal_cutoff(y, p, src, 0.02)
+    hard = (src == "hard") & (p < lo)
+    assert y[hard].sum() <= max(1, 0.02 * hard.sum())
+    assert confident_normal_cutoff(y, p, np.full(3000, "all"), 0.1) > lo  # pooled, the misses are hidden
+    assert confident_normal_cutoff(np.ones(100), rng.random(100), np.full(100, "a")) == 0.0
+    lo, hi = uncertainty_band(y, p, src)
+    assert lo <= hi and y[p > hi].mean() >= 0.98
+
+
+def test_split_file_overrides_roles(tmp_path):
+    m = pd.DataFrame({"dataset": "ddr", "image_id": ["007-1-100", "20170101"], "role": ["train", "val"],
+                      "processed_path": ["ddr/a.jpg", "ddr/b.jpg"], "dr_grade": [2, 0], "referable": [1, 0],
+                      "quality": 1, "dme": None, "patient_id": None, "eye": None})
+    m.to_csv(tmp_path / "manifest.csv", index=False)
+    split = tmp_path / "split.csv"
+    split.write_text("file,role\nddr/b.jpg,test_internal\n")
+    out = load_manifest(tmp_path / "manifest.csv", split)
+    assert out.role.tolist() == ["train", "test_internal"] and out.source.tolist() == ["ddr/007", "ddr/dated"]
+    split.write_text("file,role\nddr/missing.jpg,val\n")
+    with pytest.raises(ValueError):
+        load_manifest(tmp_path / "manifest.csv", split)
+
+
+def test_shipped_split_keeps_messidor_external():
+    s = pd.read_csv(CFG.parent / "splits" / "balanced_v2.csv")
+    assert s.file.is_unique and not s.file.str.startswith("messidor2/").any()
+    assert set(s.role) == {"train", "val", "test_internal", "excluded"}
+
+
+def test_grade_cutpoints_can_spread():
+    """With a clean severity signal, a short training run must be able to output every grade."""
+    torch.manual_seed(0)
+    cfg = load_config(CFG / "cpu_smoke.yaml", ["lr=0.0003"])
+    model = RetinaModel(cfg)
+    opt = build_optimizer(model, cfg)
+    severity = torch.randint(0, 5, (512,))
+    # like real backbone features: the signal is spread over many channels, so the score's scale grows quickly
+    x = torch.randn(512, model.backbone.num_features) * 0.3
+    x += (severity[:, None] - 2.0) * 0.3 * torch.randn(model.backbone.num_features)
+    target = (severity[:, None] > torch.arange(4)).float()
+    for _ in range(1500):
+        opt.zero_grad()
+        torch.nn.functional.binary_cross_entropy_with_logits(model.grade(x), target).backward()
+        opt.step()
+    assert set(coral_to_grade(model.grade(x)).tolist()) == {0, 1, 2, 3, 4}

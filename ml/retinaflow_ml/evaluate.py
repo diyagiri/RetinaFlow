@@ -6,7 +6,8 @@ Steps (all choices are made on validation data, then frozen):
   1. Predict every val / test image with flip test-time augmentation.
   2. Fit a temperature on val for the referable head (calibration).
   3. Pick two operating points on val: high sensitivity (screening) and high specificity.
-  4. Pick an uncertainty band on val: AI results inside it are sent to a human.
+  4. Pick an uncertainty band on val: AI results inside it are sent to a human. Its lower end keeps missed
+     referable cases among 'confident normals' under 2%, in every photo source.
   5. Report metrics per dataset with 95% bootstrap intervals. Messidor-2 is the external test.
 
 Writes predictions.csv, metrics.json and operating_points.json next to the checkpoint.
@@ -23,8 +24,8 @@ import torch
 
 from .config import Config
 from .data import FundusDataset, build_transforms, load_manifest, select
-from .metrics import (bootstrap_ci, expected_calibration_error, grade_report, qwk, safe_auc, sens_spec,
-                      threshold_for_sensitivity, threshold_for_specificity)
+from .metrics import (bootstrap_ci, confident_normal_cutoff, expected_calibration_error, grade_report, qwk, safe_auc,
+                      sens_spec, threshold_for_sensitivity, threshold_for_specificity)
 from .model import RetinaModel, coral_to_grade, coral_to_probs
 from .train import make_loader, pick_device, predict
 
@@ -32,6 +33,7 @@ from .train import make_loader, pick_device, predict
 def load_checkpoint(path: Path, device: torch.device) -> tuple[RetinaModel, Config]:
     ckpt = torch.load(path, map_location="cpu", weights_only=False)
     cfg = Config(**ckpt["config"])
+    cfg.split_file = ckpt["config"].get("split_file", "")  # runs from before the resplit used the official splits
     cfg.pretrained = False  # weights come from the checkpoint
     model = RetinaModel(cfg)
     model.load_state_dict(ckpt["model"])
@@ -57,18 +59,15 @@ def sigmoid(x):
     return 1 / (1 + np.exp(-x))
 
 
-def uncertainty_band(y: np.ndarray, p: np.ndarray, max_error: float = 0.02) -> tuple[float, float]:
-    """Widest-confidence rule: a result is 'confident' when p < lo or p > hi. Grow the band
-    around 0.5 until the confident results make at most `max_error` mistakes on val."""
-    for half in np.linspace(0.05, 0.49, 45):
-        lo, hi = 0.5 - half, 0.5 + half
-        confident = (p < lo) | (p > hi)
-        if not confident.any():
-            continue
-        err = np.mean((p[confident] > 0.5) != y[confident].astype(bool))
-        if err <= max_error:
-            return float(lo), float(hi)
-    return 0.01, 0.99
+def uncertainty_band(y: np.ndarray, p: np.ndarray, source: np.ndarray, max_error: float = 0.02) -> tuple[float, float]:
+    """Results between lo and hi always go to a doctor's full read. The two ends are chosen separately,
+    because a missed patient (below lo) costs far more than a false alarm (above hi)."""
+    lo = confident_normal_cutoff(y, p, source, max_error)
+    order = np.argsort(-p)
+    false_alarms = np.cumsum(~y[order].astype(bool)) / np.arange(1, len(p) + 1)
+    ok = np.flatnonzero(false_alarms <= max_error)
+    hi = float(np.nextafter(p[order][ok[-1]], 0)) if len(ok) else 1.0
+    return lo, max(hi, lo)
 
 
 def summarise(df: pd.DataFrame, ops: dict) -> dict:
@@ -91,6 +90,7 @@ def summarise(df: pd.DataFrame, ops: dict) -> dict:
         normal = p < lo
         res["referable"]["missed_referable_among_confident_normal"] = (
             float(y[normal].mean()) if normal.any() else 0.0)
+        res["referable"]["share_confident_normal"] = float(normal.mean())
     q = df[df.quality >= 0]
     if len(q) and q.quality.nunique() == 2:
         res["quality_auc"] = safe_auc(q.quality, q.p_quality)
@@ -112,7 +112,7 @@ def main() -> None:
     model, cfg = load_checkpoint(args.checkpoint, device)
     if args.data_root:
         cfg.data_root, cfg.manifest = args.data_root, ""
-    m = load_manifest(cfg.manifest_path)
+    m = load_manifest(cfg.manifest_path, cfg.split_file)
     df = select(m, ["val", "test_internal", "test_external"], None, args.max_images, cfg.seed)
     ds = FundusDataset(df, Path(cfg.data_root), build_transforms(cfg.image_size, False, cfg.ben_graham))
     raw = predict(model, make_loader(ds, args.batch_size, 0 if device.type == "cpu" else 2), device,
@@ -134,18 +134,21 @@ def main() -> None:
         "temperature": temperature,
         "high_sensitivity": threshold_for_sensitivity(yv, pv, 0.95),
         "high_specificity": threshold_for_specificity(yv, pv, 0.95),
-        "uncertain_band": uncertainty_band(yv, pv),
+        "uncertain_band": uncertainty_band(yv, pv, df.source.to_numpy()[val]),
     }
     q = (df.role == "val").to_numpy() & (df.quality >= 0).to_numpy()
     # below this p(gradable) the app asks for a retake; set to catch 80% of ungradable val photos
     bad = df.p_quality.to_numpy()[q][df.quality.to_numpy()[q] == 0]
     ops["quality_threshold"] = float(np.quantile(bad, 0.80)) if len(bad) else 0.5
 
-    report = {"operating_points": ops, "by_split": {}}
+    report = {"operating_points": ops, "by_split": {}, "by_source": {}}
     for (role, dataset), part in df.groupby(["role", "dataset"]):
         report["by_split"][f"{role}/{dataset}"] = summarise(part, ops)
         print(f"{role}/{dataset}: " + json.dumps(
             {k: v for k, v in report["by_split"][f"{role}/{dataset}"].items() if k != "grade"}, default=str)[:300])
+
+    for (role, source), part in df[df.dataset == "ddr"].groupby(["role", "source"]):
+        report["by_source"][f"{role}/{source}"] = summarise(part, ops)
 
     out = args.checkpoint.parent
     df.to_csv(out / "predictions.csv", index=False)
