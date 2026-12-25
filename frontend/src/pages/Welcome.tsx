@@ -89,7 +89,7 @@ export default function Welcome({ model, onPickRole }: { model: ModelInfo | null
       <footer className="home-foot">
         <div className="home-foot-text">
           <p>A portfolio prototype. Patients are synthetic, the hospital is simulated, and it is not a medical device.{model && <> AI engine: {model.name}.</>}</p>
-          <p>Eye photo: public domain, Wikimedia Commons. Retina photos and specialist markings: <a href="https://doi.org/10.3390/data3030025" target="_blank" rel="noreferrer">IDRiD dataset</a>, CC BY 4.0, cropped.</p>
+          <p>Eye photo: <a href="https://unsplash.com/photos/a-close-up-of-an-eye-with-a-black-background-2wDxCCw83HM" target="_blank" rel="noreferrer">Anastasiya Badun, Unsplash</a>. Retina photos and specialist markings: <a href="https://doi.org/10.3390/data3030025" target="_blank" rel="noreferrer">IDRiD dataset</a>, CC BY 4.0, cropped.</p>
         </div>
         <p className="home-ghost" aria-hidden="true">RetinaFlow</p>
       </footer>

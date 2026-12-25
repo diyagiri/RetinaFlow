@@ -2,7 +2,8 @@
 
 | File | Source | Licence | Changes |
 |---|---|---|---|
-| `iris-polar.webp`, `iris-still.webp` | Close-up of a brown eye from Wikimedia Commons, found through the [PD12M](https://huggingface.co/datasets/Spawning/PD12M) set ([original file](https://pd12m.s3.us-west-2.amazonaws.com/images/0beacb7e-5b86-56cf-8d42-8ca456b256db.jpeg)) | Public domain / CC0 | Iris cut out, camera flash removed, lighting evened, and the small areas hidden by the eyelids filled from the same iris. `iris-polar` is the same iris unrolled so the pupil can open. |
+| `iris-4k.webp`, `iris.webp`, `iris-still.webp` | [Photo by Anastasiya Badun](https://unsplash.com/photos/a-close-up-of-an-eye-with-a-black-background-2wDxCCw83HM) on Unsplash, 4000 x 6002 pixels | [Unsplash License](https://unsplash.com/license), free to use | Cropped to the iris (3520 pixels across in `iris-4k`) and centred on the pupil. The page darkens the rim and stretches the iris as the pupil opens. |
+| `holo-1.webp`, `holo-2.webp`, `holo-3.webp`, `holo-dark.webp` | Generated for this project | MIT, like the code | None |
 | `retina-healthy.webp` | IDRiD, image IDRiD_139 of the grading set (grade 0, no diabetic retinopathy) | CC BY 4.0 | Cropped to a circle and resized |
 | `retina-signs.webp` | IDRiD, image IDRiD_49 of the segmentation set | CC BY 4.0 | Cropped to a circle and resized |
 
