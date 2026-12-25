@@ -79,7 +79,8 @@ cd ml; python -m pytest -q           # model heads, losses, operating points
 
 Training uses five public datasets (21,595 photos from India, China and France): APTOS 2019, DDR (CC BY-NC-SA 4.0),
 DeepDRiD (CC BY-SA 4.0), IDRiD (CC BY 4.0) and Messidor-2 (research use; external test only, never trained on).
-No images are stored in this repository; the demo downloads a few DeepDRiD photos with attribution. Cite the original
+The demo downloads a few DeepDRiD photos with attribution. The home page photos are stored in
+`frontend/src/assets/home/`, with sources and licences in [CREDITS.md](frontend/src/assets/home/CREDITS.md). Cite the original
 dataset papers, listed in `ml/README.md`. Code: MIT licence.
 
 ## Limits

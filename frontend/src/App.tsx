@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
-import { NavLink, Route, Routes, useNavigate } from "react-router-dom";
+import { NavLink, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { api, ROLES, setApiRole, type ModelInfo, type Role } from "./api";
 import PhonePanel from "./components/PhonePanel";
+import { Logo } from "./components/ui";
+import { SwitchRole } from "./role";
 import Capture from "./pages/Capture";
 import CaseReview from "./pages/CaseReview";
 import Dashboard from "./pages/Dashboard";
@@ -26,6 +28,7 @@ export default function App() {
   const [model, setModel] = useState<ModelInfo | null>(null);
   const [phoneOpen, setPhoneOpen] = useState(false);
   const navigate = useNavigate();
+  const { pathname } = useLocation();
 
   useEffect(() => {
     api.get<ModelInfo>("/api/model").then(setModel).catch(() => setModel(null));
@@ -37,24 +40,25 @@ export default function App() {
     if (go) navigate(HOME[r]);
   }
 
+  if (pathname === "/") return <Welcome model={model} onPickRole={switchRole} />;
+
   return (
+    <SwitchRole.Provider value={switchRole}>
     <div className="min-h-screen">
-      <div className="bg-slate-900 px-4 py-1.5 text-center text-xs text-slate-200">
+      <div className="bg-ink px-4 py-1.5 text-center text-xs text-slate-200">
         Portfolio prototype · synthetic patients and a simulated hospital · not a medical device
         {model?.mode === "demo" && <span className="ml-2 rounded bg-amber-400 px-1.5 py-0.5 font-semibold text-slate-900">Demo AI engine: train and install the model to see real predictions</span>}
       </div>
-      <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/95 backdrop-blur">
+      <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/95 backdrop-blur [view-transition-name:app-header]">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-2.5">
-          <NavLink to="/" className="flex items-center gap-2 font-semibold text-slate-900">
-            <span className="relative inline-block h-6 w-6 rounded-full bg-orange-700">
-              <span className="absolute right-1 top-2 h-2 w-2 rounded-full bg-amber-200" />
-            </span>
+          <NavLink to="/" className="flex items-center gap-2 text-lg font-medium tracking-tight text-slate-900">
+            <Logo className="h-7 w-7 text-brand-700" />
             RetinaFlow
           </NavLink>
           <nav className="flex flex-wrap gap-1">
             {NAV.map((n) => (
               <NavLink key={n.to} to={n.to}
-                className={({ isActive }) => `rounded-md px-3 py-1.5 text-sm ${isActive ? "bg-brand-50 font-medium text-brand-800" : n.roles.includes(role) ? "text-slate-800 hover:bg-slate-100" : "text-slate-500 hover:bg-slate-100"}`}>
+                className={({ isActive }) => `rounded-full px-3 py-1.5 text-sm ${isActive ? "bg-ink font-medium text-white" : n.roles.includes(role) ? "text-slate-800 hover:bg-slate-100" : "text-slate-500 hover:bg-slate-100"}`}>
                 {n.label}
               </NavLink>
             ))}
@@ -62,20 +66,19 @@ export default function App() {
           <div className="ml-auto flex items-center gap-2">
             <label className="text-xs text-slate-500" htmlFor="role">Viewing as</label>
             <select id="role" value={role} onChange={(e) => switchRole(e.target.value as Role)}
-              className="rounded-md border border-slate-300 bg-white px-2 py-1 text-sm">
+              className="rounded-full border border-slate-300 bg-white px-3 py-1 text-sm">
               {(Object.keys(ROLES) as Role[]).map((r) => (
                 <option key={r} value={r}>{ROLES[r].person} · {ROLES[r].title}</option>
               ))}
             </select>
             <button className="btn-secondary py-1" onClick={() => setPhoneOpen((o) => !o)} aria-pressed={phoneOpen}>
-              📱 Patient phone
+              Patient phone
             </button>
           </div>
         </div>
       </header>
       <main className="mx-auto max-w-7xl px-4 py-6">
         <Routes>
-          <Route path="/" element={<Welcome model={model} onPickRole={(r) => switchRole(r)} />} />
           <Route path="/capture" element={<Capture />} />
           <Route path="/worklist" element={<Worklist />} />
           <Route path="/case/:id" element={<CaseReview />} />
@@ -87,5 +90,6 @@ export default function App() {
       </main>
       {phoneOpen && <PhonePanel onClose={() => setPhoneOpen(false)} />}
     </div>
+    </SwitchRole.Provider>
   );
 }

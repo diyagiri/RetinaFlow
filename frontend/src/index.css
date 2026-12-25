@@ -1,15 +1,42 @@
 @import "tailwindcss";
 
 @theme {
-  --color-brand-50: #f0fdfa;
-  --color-brand-100: #ccfbf1;
-  --color-brand-600: #0d9488;
-  --color-brand-700: #0f766e;
-  --color-brand-800: #115e59;
+  --font-sans: "Host Grotesk Variable", "Helvetica Neue", Arial, sans-serif;
+  --color-ink: #0a0d11;
+  --color-mist: #edf2f7;
+  --color-lime: #c5ee4f;
+  --color-brand-50: #eaf1f8;
+  --color-brand-100: #cfdfee;
+  --color-brand-600: #35719f;
+  --color-brand-700: #1f5178;
+  --color-brand-800: #173c5e;
 }
 
-@utility card { @apply rounded-xl border border-slate-200 bg-white shadow-sm; }
-@utility btn { @apply inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-50; }
+@utility card { @apply rounded-2xl border border-slate-200 bg-white; }
+@utility btn { @apply inline-flex items-center justify-center gap-2 rounded-full px-4 py-2 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-50; }
 @utility btn-primary { @apply btn bg-brand-700 text-white hover:bg-brand-800; }
 @utility btn-secondary { @apply btn border border-slate-300 bg-white text-slate-700 hover:bg-slate-50; }
-@utility label { @apply text-xs font-medium uppercase tracking-wide text-slate-500; }
+@utility label { @apply text-sm text-slate-600; }
+
+/* Motion on the work screens */
+@keyframes ring-close { from { stroke-dashoffset: 100; } to { stroke-dashoffset: 0; } }
+.ring-close { stroke-dasharray: 100; animation: ring-close .9s ease-in-out both; }
+@keyframes ring-wait { to { rotate: 1turn; } }
+.ring-wait { stroke-dasharray: 25 75; transform-origin: center; animation: ring-wait .9s linear infinite; }
+@keyframes rise { from { opacity: 0; translate: 0 10px; } }
+.rise { animation: rise .4s ease-out both; }
+.message-in { animation: rise .35s ease-out both; }
+@keyframes tick { from { stroke-dashoffset: 24; } to { stroke-dashoffset: 0; } }
+.tick { stroke-dasharray: 24; animation: tick .35s ease-out both; }
+@keyframes drawer-in { from { translate: 100% 0; } }
+.drawer { animation: drawer-in .35s cubic-bezier(.2, .8, .2, 1); view-transition-name: drawer; }
+
+/* A soft edge on the lime wipe line, so it reads on bright and dark photos */
+.wipe-line { box-shadow: 0 0 0 1px rgb(10 13 17 / .45); }
+
+::view-transition-old(root), ::view-transition-new(root) { animation: none; }
+::view-transition-group(*) { animation-duration: .5s; animation-timing-function: cubic-bezier(.3, .8, .2, 1); }
+
+@media (prefers-reduced-motion: reduce) {
+  .ring-close, .rise, .message-in, .tick, .drawer { animation: none; }
+}
