@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import type { Category, Urgency } from "../api";
+import { glide } from "../glide";
 
 // Urgency colours are always paired with a text label (works for colour-blind users).
 const CAT: Record<Category, { label: string; cls: string; dot: string }> = {
@@ -54,7 +55,7 @@ export function QualityBadge({ label }: { label: string }) {
 }
 
 export function AiTag() {
-  return <span className="rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-indigo-700 ring-1 ring-indigo-200">AI suggestion</span>;
+  return <span className="rounded bg-indigo-50 px-1.5 py-0.5 text-xs font-medium text-indigo-700 ring-1 ring-indigo-200">AI suggestion</span>;
 }
 
 export function PageHeader({ title, subtitle, children }: { title: string; subtitle?: string; children?: ReactNode }) {
@@ -78,16 +79,19 @@ export function ErrorNote({ error }: { error: string | null }) {
   return <div className="mb-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800 ring-1 ring-red-200">{error}</div>;
 }
 
-/** Load data from the API; returns [data, error, reload]. */
-export function useApi<T>(load: () => Promise<T>, deps: unknown[] = []): [T | null, string | null, () => void] {
+/** Load data from the API; returns [data, error, reload, reloadGliding]. The last one moves named elements into place. */
+export function useApi<T>(load: () => Promise<T>, deps: unknown[] = []): [T | null, string | null, () => void, () => Promise<void>] {
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState<string | null>(null);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const run = useCallback(() => {
     load().then((d) => { setData(d); setError(null); }).catch((e: Error) => setError(e.message));
   }, deps);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const runGliding = useCallback(() =>
+    load().then((d) => glide(() => { setData(d); setError(null); })).catch((e: Error) => setError(e.message)), deps);
   useEffect(run, [run]);
-  return [data, error, run];
+  return [data, error, run, runGliding];
 }
 
 export function ProbBar({ probs, labels }: { probs: number[]; labels: string[] }) {

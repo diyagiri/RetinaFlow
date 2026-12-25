@@ -3,6 +3,7 @@ import { NavLink, Route, Routes, useLocation, useNavigate } from "react-router-d
 import { api, ROLES, setApiRole, type ModelInfo, type Role } from "./api";
 import PhonePanel from "./components/PhonePanel";
 import { Logo } from "./components/ui";
+import { SwitchRole } from "./role";
 import Capture from "./pages/Capture";
 import CaseReview from "./pages/CaseReview";
 import Dashboard from "./pages/Dashboard";
@@ -42,12 +43,13 @@ export default function App() {
   if (pathname === "/") return <Welcome model={model} onPickRole={switchRole} />;
 
   return (
+    <SwitchRole.Provider value={switchRole}>
     <div className="min-h-screen">
       <div className="bg-ink px-4 py-1.5 text-center text-xs text-slate-200">
         Portfolio prototype · synthetic patients and a simulated hospital · not a medical device
         {model?.mode === "demo" && <span className="ml-2 rounded bg-amber-400 px-1.5 py-0.5 font-semibold text-slate-900">Demo AI engine: train and install the model to see real predictions</span>}
       </div>
-      <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/95 backdrop-blur">
+      <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/95 backdrop-blur [view-transition-name:app-header]">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-2.5">
           <NavLink to="/" className="flex items-center gap-2 text-lg font-medium tracking-tight text-slate-900">
             <Logo className="h-7 w-7 text-brand-700" />
@@ -88,5 +90,6 @@ export default function App() {
       </main>
       {phoneOpen && <PhonePanel onClose={() => setPhoneOpen(false)} />}
     </div>
+    </SwitchRole.Provider>
   );
 }

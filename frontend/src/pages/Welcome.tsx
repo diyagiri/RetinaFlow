@@ -16,7 +16,7 @@ const FACTS = [
 
 const TOUR: { step: string; to: string; role: Role }[] = [
   { step: "As Priya, add a poor photo and see the retake prompt.", to: "/capture", role: "technician" },
-  { step: "As Dr. Rao, open the top urgent case and turn on the heatmap.", to: "/worklist", role: "doctor" },
+  { step: "As Dr. Rao, open the top urgent case and drag across a photo to see the heatmap.", to: "/worklist", role: "doctor" },
   { step: "Sign it, then read the report the patient receives.", to: "/worklist", role: "doctor" },
   { step: "As Anil, find the new referral and send a reminder.", to: "/referrals", role: "coordinator" },
   { step: "See how many referred patients reached the clinic.", to: "/dashboard", role: "coordinator" },

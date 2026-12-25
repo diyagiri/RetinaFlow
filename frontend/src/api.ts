@@ -178,6 +178,8 @@ export function waited(minutes: number): string {
   return `${Math.floor(minutes / 1440)} d`;
 }
 
+export const years = (n: number) => (n === 1 ? "1 year" : `${n} years`);
+
 export function fmtDate(iso: string | null, withTime = false): string {
   if (!iso) return "";
   const d = new Date(iso);

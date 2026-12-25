@@ -17,3 +17,26 @@
 @utility btn-primary { @apply btn bg-brand-700 text-white hover:bg-brand-800; }
 @utility btn-secondary { @apply btn border border-slate-300 bg-white text-slate-700 hover:bg-slate-50; }
 @utility label { @apply text-sm text-slate-600; }
+
+/* Motion on the work screens */
+@keyframes ring-close { from { stroke-dashoffset: 100; } to { stroke-dashoffset: 0; } }
+.ring-close { stroke-dasharray: 100; animation: ring-close .9s ease-in-out both; }
+@keyframes ring-wait { to { rotate: 1turn; } }
+.ring-wait { stroke-dasharray: 25 75; transform-origin: center; animation: ring-wait .9s linear infinite; }
+@keyframes rise { from { opacity: 0; translate: 0 10px; } }
+.rise { animation: rise .4s ease-out both; }
+.message-in { animation: rise .35s ease-out both; }
+@keyframes tick { from { stroke-dashoffset: 24; } to { stroke-dashoffset: 0; } }
+.tick { stroke-dasharray: 24; animation: tick .35s ease-out both; }
+@keyframes drawer-in { from { translate: 100% 0; } }
+.drawer { animation: drawer-in .35s cubic-bezier(.2, .8, .2, 1); view-transition-name: drawer; }
+
+/* A soft edge on the lime wipe line, so it reads on bright and dark photos */
+.wipe-line { box-shadow: 0 0 0 1px rgb(10 13 17 / .45); }
+
+::view-transition-old(root), ::view-transition-new(root) { animation: none; }
+::view-transition-group(*) { animation-duration: .5s; animation-timing-function: cubic-bezier(.3, .8, .2, 1); }
+
+@media (prefers-reduced-motion: reduce) {
+  .ring-close, .rise, .message-in, .tick, .drawer { animation: none; }
+}
