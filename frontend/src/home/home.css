@@ -5,7 +5,10 @@
   background: #fff; color: var(--ink); font-size: 17px; line-height: 1.45; overflow-x: clip;
 }
 .home h2 { font-weight: 300; font-size: clamp(34px, 4.2vw, 64px); line-height: 1.04; letter-spacing: -.035em; text-wrap: balance; }
-.home :focus-visible { outline: 3px solid var(--lime); outline-offset: 3px; border-radius: 6px; }
+/* dark ring on foil and white, lime ring on black */
+.home :focus-visible { outline: 3px solid var(--ring, var(--ink)); outline-offset: 3px; }
+.home a:not(.home-open):focus-visible { border-radius: 6px; }
+.signs-section, [data-middle="dark"] .home-nav > div, [data-corners="dark"] .home-nav > a { --ring: var(--lime); }
 .home button { cursor: pointer; }
 html:has(.home) { scroll-behavior: smooth; }
 
@@ -27,7 +30,7 @@ html:has(.home) { scroll-behavior: smooth; }
 
 .eye-title { position: absolute; inset: 0; font-weight: 300; font-size: min(9.6vw, 20vh); line-height: 1; letter-spacing: -.05em; }
 .eye-title span { position: absolute; white-space: nowrap; top: 21vh; will-change: transform, opacity; }
-.eye-title-over { color: #fff; clip-path: circle(calc(var(--eye) * .985) at 50% var(--cy)); pointer-events: none; }
+.eye-title-over { color: #fff; clip-path: circle(calc(var(--eye) * .985) at 50% var(--cy)); pointer-events: none; text-shadow: 0 0 .04em rgb(10 13 17 / .7), 0 0 .16em rgb(10 13 17 / .6), 0 0 .4em rgb(10 13 17 / .6); }
 .eye-title span:first-child { left: calc(var(--gut) - .05em); }
 h1.eye-title span:last-child { right: var(--gut); top: auto; bottom: 19vh; }
 
@@ -164,6 +167,23 @@ h1.eye-title span:last-child { right: var(--gut); top: auto; bottom: 19vh; }
 .home .home-foot a { color: inherit; }
 .home-ghost { font-size: 21.8vw; font-weight: 300; letter-spacing: -.065em; line-height: .8; margin: 9vh 0 -.06em -.05em; white-space: nowrap; color: rgb(255 255 255 / .85); user-select: none; }
 
+/* Large monitors: bigger small print, and content held in from the edges */
+@media (min-width: 1600px) {
+  .home { font-size: 19px; }
+  .eye-stage { --gut: 5.2vw; font-size: max(19px, 1vw); }
+  .eye-title { font-size: min(8.8vw, 20vh); }
+  .home-nav { padding-top: 32px; font-size: max(19px, 1vw); }
+  .home-brand { font-size: max(24px, 1.25vw); }
+  .eye-foot { bottom: 48px; }
+  .eye-pitch { max-width: max(380px, 20vw); }
+  .eye-pitch p { font-size: max(24px, 1.25vw); }
+  .eye-label p, .signs-list small, .focus-reading, .person-title { font-size: 18px; }
+  .eye-label p { width: 220px; }
+  .eye-label strong { font-size: 22px; }
+  .eye-inside { bottom: 56px; width: min(360px, 20vw); }
+  .people-panel { padding-inline: max(72px, calc(50vw - 776px)); }
+  .home-foot-text { max-width: 1512px; margin-inline: auto; font-size: 18px; }
+}
 @media (max-width: 1023px) {
   .signs-inner, .focus-panel { grid-template-columns: minmax(0, 1fr); }
   .focus-photo { width: 104%; margin: -34% -2% 0; }
