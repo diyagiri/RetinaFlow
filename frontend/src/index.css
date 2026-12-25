@@ -1,15 +1,19 @@
 @import "tailwindcss";
 
 @theme {
-  --color-brand-50: #f0fdfa;
-  --color-brand-100: #ccfbf1;
-  --color-brand-600: #0d9488;
-  --color-brand-700: #0f766e;
-  --color-brand-800: #115e59;
+  --font-sans: "Host Grotesk Variable", "Helvetica Neue", Arial, sans-serif;
+  --color-ink: #0a0d11;
+  --color-mist: #edf2f7;
+  --color-lime: #c5ee4f;
+  --color-brand-50: #eaf1f8;
+  --color-brand-100: #cfdfee;
+  --color-brand-600: #35719f;
+  --color-brand-700: #1f5178;
+  --color-brand-800: #173c5e;
 }
 
-@utility card { @apply rounded-xl border border-slate-200 bg-white shadow-sm; }
-@utility btn { @apply inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-50; }
+@utility card { @apply rounded-2xl border border-slate-200 bg-white; }
+@utility btn { @apply inline-flex items-center justify-center gap-2 rounded-full px-4 py-2 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-50; }
 @utility btn-primary { @apply btn bg-brand-700 text-white hover:bg-brand-800; }
 @utility btn-secondary { @apply btn border border-slate-300 bg-white text-slate-700 hover:bg-slate-50; }
-@utility label { @apply text-xs font-medium uppercase tracking-wide text-slate-500; }
+@utility label { @apply text-sm text-slate-600; }

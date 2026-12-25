@@ -9,6 +9,16 @@ const CAT: Record<Category, { label: string; cls: string; dot: string }> = {
   ungradable: { label: "Ungradable", cls: "bg-slate-100 text-slate-700 ring-slate-300", dot: "bg-slate-500" },
 };
 
+/** The mark is an iris: a ring of fibres around an open pupil. */
+export function Logo({ className = "h-7 w-7" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 32 32" className={className} aria-hidden="true">
+      <circle cx="16" cy="16" r="10.5" fill="none" stroke="currentColor" strokeWidth="8" strokeDasharray="1.5 1.249" />
+      <circle cx="16" cy="16" r="15" fill="none" stroke="currentColor" strokeWidth="1.4" />
+    </svg>
+  );
+}
+
 export function CategoryBadge({ cat }: { cat: Category | null }) {
   if (!cat) return null;
   const c = CAT[cat];
@@ -49,9 +59,9 @@ export function AiTag() {
 
 export function PageHeader({ title, subtitle, children }: { title: string; subtitle?: string; children?: ReactNode }) {
   return (
-    <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
+    <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
       <div>
-        <h1 className="text-xl font-semibold text-slate-900">{title}</h1>
+        <h1 className="text-3xl font-light tracking-tight text-slate-900">{title}</h1>
         {subtitle && <p className="mt-0.5 text-sm text-slate-600">{subtitle}</p>}
       </div>
       <div className="flex flex-wrap gap-2">{children}</div>
