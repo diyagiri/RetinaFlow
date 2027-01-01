@@ -24,6 +24,8 @@ import numpy as np
 import pandas as pd
 
 ASSUMPTIONS = {
+    "screening_prevalence": (0.20, "share of screened patients who need referral; 15.3% in PMC12936284, "
+                                   "19.4% of the unselected patients in PMC6550188"),
     "minutes_per_full_read": (2.0, "typical two-field grading time per patient (prototype assumption)"),
     "minutes_per_batch_read": (0.25, "glance-and-confirm for AI confident normals (prototype assumption)"),
     "follow_up_slow_results": (0.12, "follow-up after human reading days later, PubMed 38026608"),
@@ -64,13 +66,18 @@ def run(df: pd.DataFrame, ops: dict, a: dict) -> dict:
     g = df[df.referable >= 0].copy()
     y = g.referable.to_numpy().astype(bool)
     p = g.p_referable.to_numpy()
+    # The test photos hold far more disease than a screening clinic, so weight them back to a realistic mix.
+    prev = a["screening_prevalence"] if 0 < y.mean() < 1 else float(y.mean())
+    w = np.where(y, prev / max(y.mean(), 1e-9), (1 - prev) / max(1 - y.mean(), 1e-9))
 
     # 2. reading workload: confident normals are batch-signed
     normal = p < lo
-    res["share_confident_normal"] = round(float(normal.mean()), 3)
-    res["missed_referable_among_confident_normal"] = round(float(y[normal].mean()) if normal.any() else 0.0, 4)
+    res["share_confident_normal"] = round(float(np.average(normal, weights=w)), 3)
+    res["missed_referable_among_confident_normal"] = round(
+        float(np.average(y[normal], weights=w[normal])) if normal.any() else 0.0, 4)
     full_today = 1000 * a["minutes_per_full_read"]
-    with_ai = 1000 * ((1 - normal.mean()) * a["minutes_per_full_read"] + normal.mean() * a["minutes_per_batch_read"])
+    batch = float(np.average(normal, weights=w))
+    with_ai = 1000 * ((1 - batch) * a["minutes_per_full_read"] + batch * a["minutes_per_batch_read"])
     res["doctor_hours_per_1000_today"] = round(full_today / 60, 1)
     res["doctor_hours_per_1000_retinaflow"] = round(with_ai / 60, 1)
     res["doctor_hours_saved_per_1000"] = round((full_today - with_ai) / 60, 1)
@@ -78,14 +85,15 @@ def run(df: pd.DataFrame, ops: dict, a: dict) -> dict:
     # 3. urgent-first queue: where do sight-threatening (grade >= 3) patients sit?
     vt = (g.grade.to_numpy() >= 3)
     if vt.any():
-        rank = (-p).argsort().argsort() / max(len(p) - 1, 1)  # 0 = top of the queue
+        order = np.argsort(-p)
+        rank = np.empty(len(p))
+        rank[order] = (np.cumsum(w[order]) - w[order]) / w.sum()  # 0 = top of the queue
         res["vtdr_median_queue_position_sorted"] = round(float(np.median(rank[vt])), 3)
         res["vtdr_median_queue_position_unsorted"] = 0.5
         res["vtdr_in_top_10pct_of_queue"] = round(float((rank[vt] <= 0.10).mean()), 3)
 
     # 4. patients reaching treatment, per 1000 screened (projection)
     sens = float((p[y] >= t_sens).mean()) if y.any() else float("nan")
-    prev = float(y.mean())
     res["referable_prevalence"] = round(prev, 3)
     res["sensitivity_at_screening_threshold"] = round(sens, 3)
     today = 1000 * prev * a["follow_up_slow_results"]
@@ -109,7 +117,7 @@ def to_markdown(res: dict, a: dict, simulated: bool, by: dict) -> str:
     if "ungradable_caught_at_capture" in res:
         lines.append(f"| Ungradable photos caught while the patient is still there | 0% | {res['ungradable_caught_at_capture']:.0%} |")
     lines += ["", f"Confident normals batch-signed: {res['share_confident_normal']:.0%}; referable cases among them: "
-              f"{res['missed_referable_among_confident_normal']:.2%} (guardrail: under 1%).", "",
+              f"{res['missed_referable_among_confident_normal']:.2%} (limit used to set the cutoff on validation data: 2%).", "",
               "## Per dataset", "", "| Dataset | Patients | Confident normal | Missed among them | Sensitivity |", "|---|---|---|---|---|"]
     for name, r in by.items():
         lines.append(f"| {name} | {r['n_patients']} | {r['share_confident_normal']:.0%} | "
