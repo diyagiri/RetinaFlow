@@ -16,7 +16,9 @@ so rare grades are seen often, heavy augmentation, mixed precision and early sto
 picks a high-sensitivity screening threshold (95%) and a high-specificity threshold, and an uncertainty band whose
 cases always go to a doctor. Photos below the band are "confident normals" that can be signed as a batch, so its lower
 end is set to keep missed referable cases under 2% of them, in every photo source; if no cutoff achieves that on
-validation data, it is 0 and nothing is batch-signed. Only then does it score the test sets, per dataset with bootstrap 95% intervals.
+validation data, it is 0 and nothing is batch-signed. The 2% is worked out for a clinic where 20% of patients need
+referral, not for our validation photos, where 45% do. Published screening studies report 15.3% (PMC12936284) and
+19.4% (PMC6550188, without the patients enrolled for being high-risk); change it with `--prevalence`. Only then does it score the test sets, per dataset with bootstrap 95% intervals.
 Messidor-2 (French hospitals) is never used for training or tuning.
 
 `export_onnx.py` writes `retinaflow.onnx` (runs on a laptop CPU) and `model_card.json` (thresholds, metrics, and

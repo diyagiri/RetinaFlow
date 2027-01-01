@@ -13,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from retinaflow_ml.config import load_config  # noqa: E402
 from retinaflow_ml.data import load_manifest  # noqa: E402
 from retinaflow_ml.evaluate import uncertainty_band  # noqa: E402
-from retinaflow_ml.metrics import (confident_normal_cutoff, sens_spec, threshold_for_sensitivity,  # noqa: E402
+from retinaflow_ml.metrics import (confident_normal_cutoff, missed_share, sens_spec, threshold_for_sensitivity,  # noqa: E402
                                   threshold_for_specificity)
 from retinaflow_ml.model import RetinaModel, coral_to_grade, coral_to_probs, multitask_loss  # noqa: E402
 from retinaflow_ml.train import build_optimizer  # noqa: E402
@@ -66,8 +66,13 @@ def test_confident_normal_cutoff_protects_every_source():
     src = np.r_[["easy"] * 2000, ["hard"] * 1000]
     lo = confident_normal_cutoff(y, p, src, 0.02)
     hard = (src == "hard") & (p < lo)
-    assert y[hard].sum() <= max(1, 0.02 * hard.sum())
-    assert confident_normal_cutoff(y, p, np.full(3000, "all"), 0.1) > lo  # pooled, the misses are hidden
+    ref, other = (src == "hard") & (y == 1), (src == "hard") & (y == 0)
+    share = missed_share((hard & ref).sum() / ref.sum(), (hard & other).sum() / other.sum(), 0.2)
+    assert share <= 0.02 or (hard & ref).sum() <= 1
+    assert confident_normal_cutoff(y, p, np.full(3000, "all"), 0.05) > lo  # pooled, the misses are hidden
+    # more disease in the clinic means a stricter cutoff, never a looser one
+    cuts = [confident_normal_cutoff(y, p, np.full(3000, "all"), 0.02, prev) for prev in (0.1, 0.2, 0.45)]
+    assert cuts == sorted(cuts, reverse=True) and cuts[0] > cuts[-1]
     assert confident_normal_cutoff(np.ones(100), rng.random(100), np.full(100, "a")) == 0.0
     lo, hi = uncertainty_band(y, p, src)
     assert lo <= hi and y[p > hi].mean() >= 0.98

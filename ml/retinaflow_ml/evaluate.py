@@ -7,7 +7,8 @@ Steps (all choices are made on validation data, then frozen):
   2. Fit a temperature on val for the referable head (calibration).
   3. Pick two operating points on val: high sensitivity (screening) and high specificity.
   4. Pick an uncertainty band on val: AI results inside it are sent to a human. Its lower end keeps missed
-     referable cases among 'confident normals' under 2%, in every photo source.
+     referable cases among 'confident normals' under 2%, in every photo source, for a clinic where
+     20% of patients need referral (--prevalence).
   5. Report metrics per dataset with 95% bootstrap intervals. Messidor-2 is the external test.
 
 Writes predictions.csv, metrics.json and operating_points.json next to the checkpoint.
@@ -24,7 +25,8 @@ import torch
 
 from .config import Config
 from .data import FundusDataset, build_transforms, load_manifest, select
-from .metrics import (bootstrap_ci, confident_normal_cutoff, expected_calibration_error, grade_report, qwk, safe_auc,
+from .metrics import (SCREENING_PREVALENCE, bootstrap_ci, confident_normal_cutoff, expected_calibration_error,
+                      grade_report, missed_share, qwk, safe_auc,
                       sens_spec, threshold_for_sensitivity, threshold_for_specificity)
 from .model import RetinaModel, coral_to_grade, coral_to_probs
 from .train import make_loader, pick_device, predict
@@ -59,10 +61,11 @@ def sigmoid(x):
     return 1 / (1 + np.exp(-x))
 
 
-def uncertainty_band(y: np.ndarray, p: np.ndarray, source: np.ndarray, max_error: float = 0.02) -> tuple[float, float]:
+def uncertainty_band(y: np.ndarray, p: np.ndarray, source: np.ndarray, max_error: float = 0.02,
+                     prevalence: float = SCREENING_PREVALENCE) -> tuple[float, float]:
     """Results between lo and hi always go to a doctor's full read. The two ends are chosen separately,
     because a missed patient (below lo) costs far more than a false alarm (above hi)."""
-    lo = confident_normal_cutoff(y, p, source, max_error)
+    lo = confident_normal_cutoff(y, p, source, max_error, prevalence)
     order = np.argsort(-p)
     false_alarms = np.cumsum(~y[order].astype(bool)) / np.arange(1, len(p) + 1)
     ok = np.flatnonzero(false_alarms <= max_error)
@@ -91,6 +94,11 @@ def summarise(df: pd.DataFrame, ops: dict) -> dict:
         res["referable"]["missed_referable_among_confident_normal"] = (
             float(y[normal].mean()) if normal.any() else 0.0)
         res["referable"]["share_confident_normal"] = float(normal.mean())
+        # the same two numbers for a clinic with the assumed share of referable patients
+        prev, a, b = ops["screening_prevalence"], normal[y == 1].mean(), normal[y == 0].mean()
+        res["referable"]["at_screening_prevalence"] = {
+            "prevalence": prev, "share_confident_normal": float(prev * a + (1 - prev) * b),
+            "missed_referable_among_confident_normal": float(missed_share(a, b, prev))}
     q = df[df.quality >= 0]
     if len(q) and q.quality.nunique() == 2:
         res["quality_auc"] = safe_auc(q.quality, q.p_quality)
@@ -105,6 +113,8 @@ def main() -> None:
     ap.add_argument("--checkpoint", type=Path, required=True)
     ap.add_argument("--data-root", type=str, default=None, help="override the data folder used in training")
     ap.add_argument("--batch-size", type=int, default=32)
+    ap.add_argument("--prevalence", type=float, default=SCREENING_PREVALENCE,
+                    help="share of screened patients who need referral, for the batch sign-off cutoff")
     ap.add_argument("--max-images", type=int, default=0)
     args = ap.parse_args()
 
@@ -134,7 +144,9 @@ def main() -> None:
         "temperature": temperature,
         "high_sensitivity": threshold_for_sensitivity(yv, pv, 0.95),
         "high_specificity": threshold_for_specificity(yv, pv, 0.95),
-        "uncertain_band": uncertainty_band(yv, pv, df.source.to_numpy()[val]),
+        "uncertain_band": uncertainty_band(yv, pv, df.source.to_numpy()[val],
+                                           prevalence=args.prevalence),
+        "screening_prevalence": args.prevalence,
     }
     q = (df.role == "val").to_numpy() & (df.quality >= 0).to_numpy()
     # below this p(gradable) the app asks for a retake; set to catch 80% of ungradable val photos

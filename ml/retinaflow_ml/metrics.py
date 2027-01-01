@@ -50,21 +50,41 @@ def upper_bound(misses: int, n: int, confidence: float = 0.95) -> float:
     return 1.0 if misses >= n else float(beta.ppf(confidence, misses + 1, n - misses))
 
 
-def confident_normal_cutoff(y_true, score, source, max_missed: float = 0.02) -> float:
+# Share of screened patients who need referral. The datasets hold far more disease (45% of our validation photos),
+# which would make any model look less safe than it is in a clinic. Published screening studies in routine care:
+#   15.3% (54 of 353), hospital diabetes clinic, Brussels 2024, PMC12936284
+#   19.4% (97 of 500), US primary care, PMC6550188, leaving out the patients enrolled for being high-risk
+# We use the cautious end: a higher share means a stricter cutoff.
+SCREENING_PREVALENCE = 0.20
+
+
+def missed_share(miss_rate, clear_rate, prevalence: float):
+    """Referable share among batch-signed patients, for a clinic where `prevalence` of patients are referable.
+    miss_rate: part of all referable patients below the cutoff. clear_rate: part of all others below it."""
+    missed = prevalence * np.asarray(miss_rate, dtype=float)
+    signed = missed + (1 - prevalence) * np.asarray(clear_rate, dtype=float)
+    return np.divide(missed, signed, out=np.zeros_like(signed), where=signed > 0)
+
+
+def confident_normal_cutoff(y_true, score, source, max_missed: float = 0.02,
+                            prevalence: float = SCREENING_PREVALENCE) -> float:
     """Highest cutoff where photos scoring below it are safe to batch-sign as normal (validation data only).
 
-    Safe means that referable cases make up at most `max_missed` of them: overall even at the pessimistic
-    end of the 95% interval, and also within every photo source, so an easy source full of healthy eyes
-    cannot hide misses in a harder one. Returns 0 (batch-sign nothing) when no cutoff qualifies."""
+    Safe means that referable cases would make up at most `max_missed` of them in a clinic with the given
+    prevalence: overall even at the pessimistic end of the 95% interval, and also within every photo source,
+    so an easy source full of healthy eyes cannot hide misses in a harder one. Returns 0 (batch-sign nothing)
+    when no cutoff qualifies."""
     y, p, src = np.asarray(y_true).astype(bool), np.asarray(score), np.asarray(source)
     order = np.argsort(p)
-    n = np.arange(1, len(p) + 1)
-    missed = np.cumsum(y[order])
-    ok = np.array([upper_bound(k, i) <= max_missed for k, i in zip(missed, n)])
+    y, src = y[order], src[order]
+    if y.all() or not y.any():
+        return 0.0  # safety cannot be measured without both kinds of patient
+    worst = np.array([upper_bound(k, int(y.sum())) for k in np.cumsum(y)])
+    ok = missed_share(worst, np.cumsum(~y) / (~y).sum(), prevalence) <= max_missed
     for s in np.unique(src):
-        mine = src[order] == s
-        n_s, missed_s = np.cumsum(mine), np.cumsum(mine & y[order])
-        ok &= missed_s <= np.maximum(max_missed * n_s, 1)  # one miss in a small group proves nothing
+        ref, other = (src == s) & y, (src == s) & ~y
+        share = missed_share(np.cumsum(ref) / max(ref.sum(), 1), np.cumsum(other) / max(other.sum(), 1), prevalence)
+        ok &= (share <= max_missed) | (np.cumsum(ref) <= 1)  # one miss in a small group proves nothing
     if not ok.any():
         return 0.0
     last = int(np.flatnonzero(ok)[-1])
