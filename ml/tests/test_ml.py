@@ -5,6 +5,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import pytest
+from PIL import Image
 
 torch = pytest.importorskip("torch")
 pytest.importorskip("timm")
@@ -16,7 +17,7 @@ from retinaflow_ml.evaluate import uncertainty_band  # noqa: E402
 from retinaflow_ml.metrics import (confident_normal_cutoff, missed_share, sens_spec, threshold_for_sensitivity,  # noqa: E402
                                   threshold_for_specificity)
 from retinaflow_ml.model import RetinaModel, coral_to_grade, coral_to_probs, multitask_loss  # noqa: E402
-from retinaflow_ml.train import build_optimizer  # noqa: E402
+from retinaflow_ml.train import build_optimizer, train  # noqa: E402
 
 CFG = Path(__file__).resolve().parent.parent / "configs"
 
@@ -114,3 +115,31 @@ def test_grade_cutpoints_can_spread():
         torch.nn.functional.binary_cross_entropy_with_logits(model.grade(x), target).backward()
         opt.step()
     assert set(coral_to_grade(model.grade(x)).tolist()) == {0, 1, 2, 3, 4}
+
+
+def test_training_survives_an_overflowing_batch(tmp_path, monkeypatch):
+    """Half precision can push inf into the batch-norm averages while the loss stays finite. Validation then
+    returned only NaN and the run crashed at the end of the epoch."""
+    rng = np.random.default_rng(0)
+    (tmp_path / "ddr").mkdir()
+    rows = []
+    for i in range(24):
+        Image.fromarray(rng.integers(0, 255, (64, 64, 3), dtype=np.uint8)).save(tmp_path / "ddr" / f"{i}.jpg")
+        rows.append({"dataset": "ddr", "image_id": f"007-{i}-100", "role": "train" if i < 16 else "val",
+                     "processed_path": f"ddr/{i}.jpg", "dr_grade": i % 5, "referable": int(i % 5 >= 2),
+                     "quality": i % 2, "dme": None, "patient_id": None, "eye": None})
+    pd.DataFrame(rows).to_csv(tmp_path / "manifest.csv", index=False)
+    forward, calls = RetinaModel.forward, []
+
+    def overflow_once(self, x, return_features=False):
+        out = forward(self, x, return_features)
+        calls.append(self.training)
+        if len(calls) == 2:
+            next(b for n, b in self.named_buffers() if n.endswith("running_var")).data.fill_(float("inf"))
+            next(b for n, b in self.named_buffers() if n.endswith("running_mean")).data.fill_(float("nan"))
+        return out
+    monkeypatch.setattr(RetinaModel, "forward", overflow_once)
+    cfg = load_config(CFG / "cpu_smoke.yaml", [f"data_root={tmp_path}", f"out_dir={tmp_path / 'run'}",
+                                               "split_file=", "image_size=64"])
+    state = torch.load(train(cfg), map_location="cpu", weights_only=False)["model"]
+    assert calls[1] and all(torch.isfinite(v).all() for v in state.values())

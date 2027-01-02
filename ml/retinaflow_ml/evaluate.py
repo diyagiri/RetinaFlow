@@ -125,8 +125,7 @@ def main() -> None:
     m = load_manifest(cfg.manifest_path, cfg.split_file)
     df = select(m, ["val", "test_internal", "test_external"], None, args.max_images, cfg.seed)
     ds = FundusDataset(df, Path(cfg.data_root), build_transforms(cfg.image_size, False, cfg.ben_graham))
-    raw = predict(model, make_loader(ds, args.batch_size, 0 if device.type == "cpu" else 2), device,
-                  amp=True, tta=True)
+    raw = predict(model, make_loader(ds, args.batch_size, 0 if device.type == "cpu" else 2), device, tta=True)
 
     val = (df.role == "val").to_numpy() & (df.referable >= 0).to_numpy()
     temperature = fit_temperature(raw["referable"][val], df.referable.to_numpy()[val]) if val.any() else 1.0
