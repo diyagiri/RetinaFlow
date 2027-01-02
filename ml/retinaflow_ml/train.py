@@ -51,22 +51,47 @@ def make_loader(ds, batch_size: int, num_workers: int, sampler=None, shuffle: bo
                       persistent_workers=num_workers > 0, drop_last=False)
 
 
+class NormStats:
+    """Keeps a good copy of the batch-norm running averages.
+
+    Half precision can overflow on a batch. GradScaler then protects the weights, but the forward pass has
+    already written the bad values into the running averages. Training never reads those, so the loss looks
+    normal, and every validation output turns into NaN."""
+
+    def __init__(self, model: torch.nn.Module):
+        self.buffers = [b for b in model.buffers() if b.is_floating_point()]
+        self.saved = [b.clone() for b in self.buffers]
+
+    @torch.no_grad()
+    def keep_or_restore(self) -> bool:
+        """Save the current averages if they are all finite; otherwise go back to the last good copy."""
+        ok = not self.buffers or bool(torch.stack([torch.isfinite(b).all() for b in self.buffers]).all())
+        src, dst = (self.buffers, self.saved) if ok else (self.saved, self.buffers)
+        for a, b in zip(src, dst):
+            b.copy_(a)
+        return ok
+
+
 @torch.no_grad()
-def predict(model: RetinaModel, loader: DataLoader, device: torch.device, amp: bool = False,
-            tta: bool = False) -> dict[str, np.ndarray]:
-    """Raw head outputs for every image in loader order. With tta, average with a horizontal flip."""
+def predict(model: RetinaModel, loader: DataLoader, device: torch.device, tta: bool = False) -> dict[str, np.ndarray]:
+    """Raw head outputs for every image in loader order. With tta, average with a horizontal flip.
+    Always runs in full precision: scoring needs little memory, and half precision can overflow to NaN."""
     model.eval()
     acc: dict[str, list] = {k: [] for k in ("grade", "referable", "quality", "dme")}
     for x, _ in loader:
         x = x.to(device, non_blocking=True)
-        with torch.autocast(device.type, enabled=amp and device.type == "cuda"):
-            out = model(x)
-            if tta:
-                flipped = model(torch.flip(x, dims=[3]))
-                out = {k: (out[k] + flipped[k]) / 2 for k in out}
+        out = model(x)
+        if tta:
+            flipped = model(torch.flip(x, dims=[3]))
+            out = {k: (out[k] + flipped[k]) / 2 for k in out}
         for k in acc:
             acc[k].append(out[k].float().cpu())
-    return {k: torch.cat(v).numpy() for k, v in acc.items()}
+    raw = {k: torch.cat(v).numpy() for k, v in acc.items()}
+    bad = {k: int((~np.isfinite(v).reshape(len(v), -1).all(1)).sum()) for k, v in raw.items()}
+    if any(bad.values()):
+        raise RuntimeError(f"the model gave invalid (NaN or infinite) outputs; photos affected per head: {bad} "
+                           f"of {len(raw['grade'])}")
+    return raw
 
 
 def val_metrics(df: pd.DataFrame, raw: dict[str, np.ndarray]) -> dict[str, float]:
@@ -146,13 +171,15 @@ def train(cfg: Config) -> Path:
     use_amp = cfg.amp and device.type == "cuda"
     scaler = torch.amp.GradScaler("cuda", enabled=use_amp)
 
+    norm_stats = NormStats(model)
+
     history, best, bad_epochs = [], -1.0, 0
     for epoch in range(1, cfg.epochs + 1):
         freeze = epoch <= cfg.freeze_backbone_epochs
         for p in model.backbone_parameters():
             p.requires_grad = not freeze
         model.train()
-        t0, running, n = time.time(), 0.0, 0
+        t0, running, n, skipped, pending = time.time(), 0.0, 0, 0, False
         opt.zero_grad(set_to_none=True)
         for step, (x, y) in enumerate(train_loader, 1):
             x = x.to(device, non_blocking=True)
@@ -160,20 +187,30 @@ def train(cfg: Config) -> Path:
             with torch.autocast(device.type, enabled=use_amp):
                 out = model(x)
                 loss, _ = multitask_loss(out, y, cfg)
-            scaler.scale(loss / cfg.grad_accum_steps).backward()
+            value = float(loss.detach())
+            if norm_stats.keep_or_restore() and math.isfinite(value):
+                scaler.scale(loss / cfg.grad_accum_steps).backward()
+                running += value * len(x)
+                n += len(x)
+                pending = True
+            else:
+                skipped += 1
+                print(f"  epoch {epoch} step {step}: skipped a batch that overflowed", flush=True)
+                if skipped > max(10, len(train_loader) // 20):
+                    raise RuntimeError("too many batches overflowed; try --set amp=false")
             if step % cfg.grad_accum_steps == 0 or step == len(train_loader):
-                scaler.unscale_(opt)
-                torch.nn.utils.clip_grad_norm_(model.parameters(), 5.0)
-                scaler.step(opt)
-                scaler.update()
-                opt.zero_grad(set_to_none=True)
+                if pending:
+                    scaler.unscale_(opt)
+                    torch.nn.utils.clip_grad_norm_(model.parameters(), 5.0)
+                    scaler.step(opt)
+                    scaler.update()
+                    opt.zero_grad(set_to_none=True)
+                    pending = False
                 sched.step()
-            running += float(loss.detach()) * len(x)
-            n += len(x)
             if step % 50 == 0:
-                print(f"  epoch {epoch} step {step}/{len(train_loader)} loss {running / n:.4f}", flush=True)
+                print(f"  epoch {epoch} step {step}/{len(train_loader)} loss {running / max(n, 1):.4f}", flush=True)
 
-        raw = predict(model, val_loader, device, cfg.amp)
+        raw = predict(model, val_loader, device)
         vm = val_metrics(val_df, raw)
         row = {"epoch": epoch, "train_loss": running / max(n, 1), "seconds": round(time.time() - t0), **vm}
         history.append(row)
